@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>直接引用比較ツール</title>
+<style>
+  :root{--gap:12px}
+  html,body{height:100%;margin:0;font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial}
+  .topbar{display:flex;gap:var(--gap);align-items:center;padding:10px;border-bottom:1px solid #eee}
+  .container{display:flex;flex-direction:row;gap:var(--gap);padding:12px;height:calc(100% - 64px);box-sizing:border-box}
+  .pane{flex:1;display:flex;flex-direction:column;border:1px solid #ddd;border-radius:8px;overflow:hidden}
+  .pane .header{background:#fafafa;padding:8px;border-bottom:1px solid #eee;display:flex;align-items:center;gap:8px}
+  .dropzone{display:flex;align-items:center;justify-content:center;padding:8px;background:linear-gradient(180deg, #fff,#fbfbff);min-height:60px;border-radius:6px;border:2px dashed #e2e6ff;color:#333}
+  .editor{flex:1;overflow:auto;padding:14px;white-space:pre-wrap;font-family:inherit;line-height:1.6;cursor:text;} /* Added cursor:text for the editor */
+  .editor span{cursor:pointer} /* Added cursor:pointer for clickable spans */
+  .controls{display:flex;align-items:center;gap:8px}
+  input[type=range]{width:180px}
+  .footer{padding:8px;border-top:1px solid #eee;background:#fff;display:flex;align-items:center;gap:8px}
+  .match-legend{display:flex;flex-wrap:wrap;gap:6px}
+  .legend-item{padding:4px 8px;border-radius:6px;font-size:12px}
+  .small{font-size:12px;color:#666}
+  @media(max-width:900px){.container{flex-direction:column}}
+  .filename{font-weight:600}
+  button{padding:6px 10px;border-radius:6px;border:1px solid #bbb;background:#f8f8ff;cursor:pointer}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div style="font-weight:700">直接引用比較ツール</div>
+    <div class="small">— テキストA（引用を含む） と テキストB（引用元） をドラッグ＆ドロップで読み込み、同一の文字列（しきい値以上）をハイライトします。</div>
+  </div>
+  <div class="container">
+    <div class="pane" id="paneA">
+      <div class="header">
+        <div class="filename">テキスト A</div>
+        <div class="controls">
+          <input type="file" id="fileA" accept="text/*" />
+          <button id="clearA">クリア</button>
+        </div>
+      </div>
+      <div class="dropzone" id="dropA">ここにファイルをドロップ、または上のボタンで選択</div>
+      <div class="editor" id="textA" contenteditable spellcheck="false"></div>
+    </div>
+
+    <div class="pane" id="paneB">
+      <div class="header">
+        <div class="filename">テキスト B</div>
+        <div class="controls">
+          <input type="file" id="fileB" accept="text/*" />
+          <button id="clearB">クリア</button>
+        </div>
+      </div>
+      <div class="dropzone" id="dropB">ここにファイルをドロップ、または上のボタンで選択</div>
+      <div class="editor" id="textB" contenteditable spellcheck="false"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="small">最小一致長（文字）:</div>
+    <input type="range" id="minLen" min="4" max="200" value="12" />
+    <div id="minLenVal">12</div>
+    <button id="compare">比較する</button>
+    <button id="clearHighlights">ハイライト解除</button>
+    <div style="flex:1"></div>
+    <div class="match-legend" id="legend"></div>
+  </div>
+
+<script>
+function readFileAsText(file, cb){const r=new FileReader();r.onload=e=>cb(e.target.result);r.readAsText(file);
+}
+
+function setupDrop(zone,input,editor,clearBtn){
+  zone.addEventListener('click',()=>input.click());
+  input.addEventListener('change',e=>{
+    const f=e.target.files[0]; if(!f) return; readFileAsText(f,txt=>{editor.innerText=txt; zone.innerText = f.name;});
+  });
+  ['dragenter','dragover'].forEach(ev=>{zone.addEventListener(ev,e=>{e.preventDefault(); zone.style.borderColor='#66a';});});
+  ['dragleave','drop'].forEach(ev=>{zone.addEventListener(ev,e=>{e.preventDefault(); zone.style.borderColor='';});});
+  zone.addEventListener('drop',e=>{const f=e.dataTransfer.files[0]; if(!f) return; readFileAsText(f,txt=>{editor.innerText=txt; zone.innerText = f.name;});});
+  clearBtn.addEventListener('click',()=>{editor.innerText=''; zone.innerText='ここにファイルをドロップ、または上のボタンで選択';});
+}
+
+const fileA=document.getElementById('fileA'), fileB=document.getElementById('fileB');
+setupDrop(document.getElementById('dropA'), fileA, document.getElementById('textA'), document.getElementById('clearA'));
+setupDrop(document.getElementById('dropB'), fileB, document.getElementById('textB'), document.getElementById('clearB'));
+
+const minLenInput=document.getElementById('minLen'), minLenVal=document.getElementById('minLenVal');
+minLenInput.addEventListener('input',()=>minLenVal.innerText=minLenInput.value);
+
+function findMatches(a,b,minLen){
+  // Using dynamic programming to find common substrings (character-level). Returns maximal matches length>=minLen
+  const n=a.length, m=b.length;
+  if(n===0||m===0) return [];
+  // dp previous row
+  let prev = new Uint32Array(m+1), cur = new Uint32Array(m+1);
+  const matches=[];
+  for(let i=1;i<=n;i++){
+    for(let j=1;j<=m;j++){
+      if(a.charCodeAt(i-1)===b.charCodeAt(j-1)){
+        cur[j]=prev[j-1]+1;
+        // when substring ends here, record if length >= minLen
+        if(cur[j] >= minLen){
+          // This part is for the core finding algorithm, we don't adjust it here.
+          // The non-maximal, non-contained matches will be filtered out later.
+          matches.push({startA: i-cur[j], startB: j-cur[j], length: cur[j]});
+        }
+      } else { cur[j]=0; }
+    }
+    // swap rows
+    [prev,cur]=[cur,prev];
+  }
+  // Post-process to keep only maximal, non-contained matches: sort by length desc
+  matches.sort((x,y)=>y.length - x.length || x.startA - y.startA);
+  const keep=[];
+  const coveredA=new Array(n).fill(false);
+  const coveredB=new Array(m).fill(false);
+  for(const mm of matches){
+    let clash=false;
+    for(let k=0;k<mm.length;k++){
+      if(coveredA[mm.startA+k] || coveredB[mm.startB+k]){ clash=true; break; }
+    }
+    if(!clash){
+      keep.push(mm);
+      for(let k=0;k<mm.length;k++){ coveredA[mm.startA+k]=true; coveredB[mm.startB+k]=true; }
+    }
+  }
+  // sort keep by start positions
+  keep.sort((x,y)=>x.startA - y.startA);
+  return keep;
+}
+
+function jumpToMatch(e){
+  // This is the new function to jump to the corresponding match
+  const clickedElement = e.target;
+  const id = clickedElement.getAttribute('data-id');
+  const side = clickedElement.getAttribute('data-side'); // 'A' or 'B'
+
+  if(id && side){
+    const targetSide = side === 'A' ? 'textB' : 'textA';
+    // Find all elements with the same data-id on the target side
+    const targetElement = document.querySelector(`#${targetSide} span[data-id="${id}"]`);
+
+    if(targetElement){
+      // Scroll the target pane to the element
+      const targetPane = document.getElementById(targetSide);
+      const topOffset = targetElement.offsetTop - targetPane.offsetTop;
+      targetPane.scrollTo({ top: topOffset - 20, behavior: 'smooth' }); // -20 for a small margin
+      
+      // Optionally, briefly highlight the target element
+      targetElement.style.outline = '2px solid red';
+      setTimeout(()=>targetElement.style.outline='', 1000);
+    }
+  }
+}
+
+// Updated highlightText to include data-side and add click listener
+function highlightText(text, ranges, idsToColor, side){
+  if(ranges.length===0) return escapeHtml(text);
+  // ranges sorted by start
+  let out='';
+  let pos=0;
+  for(const r of ranges){
+    if(pos < r.start){ out += escapeHtml(text.slice(pos, r.start)); }
+    const chunk = escapeHtml(text.slice(r.start, r.start + r.length));
+    const color = idsToColor.get(r.id);
+    // Added data-side and span element style
+    out += `<span style="background:${color};padding:0 2px;border-radius:3px" data-id="${r.id}" data-side="${side}">${chunk}</span>`;
+    pos = r.start + r.length;
+  }
+  if(pos < text.length) out += escapeHtml(text.slice(pos));
+  return out;
+}
+
+function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function performCompare(){
+  clearHighlights(); // Clear previous highlights and listeners
+  const textAEl = document.getElementById('textA');
+  const textBEl = document.getElementById('textB');
+  const a = textAEl.innerText;
+  const b = textBEl.innerText;
+  const minLen = parseInt(minLenInput.value,10);
+  const matches = findMatches(a,b,minLen);
+  
+  // assign ids and colors
+  for(let i=0;i<matches.length;i++) matches[i].id = i+1;
+  const idsToColor = new Map();
+  matches.forEach((m,i)=>{
+    // Use HSL for distinct, soft colors
+    const hue = Math.floor((i*97 + 10) % 360);
+    const color = `hsla(${hue},85%,65%,0.45)`;
+    idsToColor.set(m.id, color);
+  });
+  
+  // build ranges for each side
+  const rangesA = matches.map(m=>({start:m.startA, length:m.length, id:m.id})).sort((x,y)=>x.start-y.start);
+  const rangesB = matches.map(m=>({start:m.startB, length:m.length, id:m.id})).sort((x,y)=>x.start-y.start);
+  
+  // Apply highlight and add click listeners
+  textAEl.innerHTML = highlightText(a, rangesA, idsToColor, 'A');
+  textBEl.innerHTML = highlightText(b, rangesB, idsToColor, 'B');
+
+  // Add event listeners to all newly created spans
+  textAEl.querySelectorAll('span[data-id]').forEach(span => {
+    span.addEventListener('click', jumpToMatch);
+  });
+  textBEl.querySelectorAll('span[data-id]').forEach(span => {
+    span.addEventListener('click', jumpToMatch);
+  });
+
+  // legend
+  const legend = document.getElementById('legend'); legend.innerHTML='';
+  matches.forEach(m=>{
+    const el = document.createElement('div'); el.className='legend-item'; el.style.background = idsToColor.get(m.id); el.innerText = `#${m.id}: length ${m.length}`; legend.appendChild(el);
+  });
+}
+
+function clearHighlights(){
+  // Revert to plain text and remove event listeners by replacing innerHTML
+  const textAEl = document.getElementById('textA');
+  const textBEl = document.getElementById('textB');
+  const a = textAEl.innerText;
+  const b = textBEl.innerText;
+  textAEl.innerHTML = a; // Simply setting innerText or innerHTML = innerText will remove all child nodes and event listeners
+  textBEl.innerHTML = b;
+  document.getElementById('legend').innerHTML='';
+}
+
+document.getElementById('compare').addEventListener('click', performCompare);
+document.getElementById('clearHighlights').addEventListener('click', clearHighlights);
+
+// allow pressing Ctrl+Enter in either pane to trigger compare
+['textA','textB'].forEach(id=>{
+  document.getElementById(id).addEventListener('keydown', (e)=>{
+    if(e.ctrlKey && e.key==='Enter') performCompare();
+  });
+});
+
+</script>
+</body>
+</html>
