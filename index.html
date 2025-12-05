@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>直接引用比較ツール</title>
+<title>Direct Quotation Comparison Tool</title>
 <style>
   :root{--gap:12px}
   html,body{height:100%;margin:0;font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial}
@@ -27,41 +27,41 @@
 </head>
 <body>
   <div class="topbar">
-    <div style="font-weight:700">直接引用比較ツール</div>
-    <div class="small">— テキストA（引用を含む） と テキストB（引用元） をドラッグ＆ドロップで読み込み、同一の文字列（しきい値以上）をハイライトします。</div>
+    <div style="font-weight:700">Direct Quotation Comparison Tool</div>
+    <div class="small">— Load **Text A (containing a quotation)** and **Text B (the source)** by drag and drop, and highlight identical strings (above the threshold length).</div>
   </div>
   <div class="container">
     <div class="pane" id="paneA">
       <div class="header">
-        <div class="filename">テキスト A</div>
+        <div class="filename">Text A</div>
         <div class="controls">
           <input type="file" id="fileA" accept="text/*" />
-          <button id="clearA">クリア</button>
+          <button id="clearA">Clear</button>
         </div>
       </div>
-      <div class="dropzone" id="dropA">ここにファイルをドロップ、または上のボタンで選択</div>
+      <div class="dropzone" id="dropA">Drop a file here, or select with the button above</div>
       <div class="editor" id="textA" contenteditable spellcheck="false"></div>
     </div>
 
     <div class="pane" id="paneB">
       <div class="header">
-        <div class="filename">テキスト B</div>
+        <div class="filename">Text B</div>
         <div class="controls">
           <input type="file" id="fileB" accept="text/*" />
-          <button id="clearB">クリア</button>
+          <button id="clearB">Clear</button>
         </div>
       </div>
-      <div class="dropzone" id="dropB">ここにファイルをドロップ、または上のボタンで選択</div>
+      <div class="dropzone" id="dropB">Drop a file here, or select with the button above</div>
       <div class="editor" id="textB" contenteditable spellcheck="false"></div>
     </div>
   </div>
 
   <div class="footer">
-    <div class="small">最小一致長（文字）:</div>
+    <div class="small">Minimum Match Length (chars):</div>
     <input type="range" id="minLen" min="4" max="200" value="12" />
     <div id="minLenVal">12</div>
-    <button id="compare">比較する</button>
-    <button id="clearHighlights">ハイライト解除</button>
+    <button id="compare">Compare</button>
+    <button id="clearHighlights">Clear Highlights</button>
     <div style="flex:1"></div>
     <div class="match-legend" id="legend"></div>
   </div>
@@ -78,7 +78,7 @@ function setupDrop(zone,input,editor,clearBtn){
   ['dragenter','dragover'].forEach(ev=>{zone.addEventListener(ev,e=>{e.preventDefault(); zone.style.borderColor='#66a';});});
   ['dragleave','drop'].forEach(ev=>{zone.addEventListener(ev,e=>{e.preventDefault(); zone.style.borderColor='';});});
   zone.addEventListener('drop',e=>{const f=e.dataTransfer.files[0]; if(!f) return; readFileAsText(f,txt=>{editor.innerText=txt; zone.innerText = f.name;});});
-  clearBtn.addEventListener('click',()=>{editor.innerText=''; zone.innerText='ここにファイルをドロップ、または上のボタンで選択';});
+  clearBtn.addEventListener('click',()=>{editor.innerText=''; zone.innerText='Drop a file here, or select with the button above';});
 }
 
 const fileA=document.getElementById('fileA'), fileB=document.getElementById('fileB');
